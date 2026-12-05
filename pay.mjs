@@ -118,11 +118,20 @@ export async function applyBeforeSign(beforeSign, terms) {
   }
 }
 
-/** Terms a clearance can bind to this 402. `resource` prefers the challenge envelope. */
+/**
+ * Terms a clearance can bind to this 402.
+ *
+ * `resource` is the address THIS client asked for and is about to pay. It is never taken
+ * from the 402: a hook that clears a payment by resource ("I trust anything under this
+ * address") must not be answerable by the server it is checking, or any server could
+ * name a trusted address and be cleared. What the server SAYS the resource is travels
+ * separately as `claimedResource` (null when it says nothing), for a hook that wants to
+ * refuse when the two differ.
+ */
 export function clearanceTerms({ url, pick, challenge, priceUsd, amount }) {
   const envelope = challenge?.resource
-  const resource =
-    typeof envelope === 'string' ? envelope : envelope?.url && String(envelope.url) ? String(envelope.url) : url
+  const claimed =
+    typeof envelope === 'string' ? envelope : envelope?.url ? String(envelope.url) : ''
   return {
     url,
     payTo: String(pick.payTo ?? ''),
@@ -131,7 +140,8 @@ export function clearanceTerms({ url, pick, challenge, priceUsd, amount }) {
     scheme: String(pick.scheme ?? 'exact'),
     amount: amount.toString(),
     priceUsd,
-    resource,
+    resource: url,
+    claimedResource: claimed || null,
     accept: pick,
     challenge,
   }

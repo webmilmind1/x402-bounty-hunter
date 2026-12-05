@@ -49,7 +49,7 @@ test('applyBeforeSign is a no-op when omitted and rethrows PaymentRefused', asyn
   )
 })
 
-test('clearanceTerms keeps the envelope resource ahead of the request url', () => {
+test('clearanceTerms binds resource to the request url, never to what the server claims', () => {
   const terms = clearanceTerms({
     url: 'https://request.example/post',
     pick: { payTo: PAYTO, network: 'base', asset: USDC, scheme: 'exact' },
@@ -57,7 +57,11 @@ test('clearanceTerms keeps the envelope resource ahead of the request url', () =
     priceUsd: '0.001000',
     amount: 1000n,
   })
-  assert.equal(terms.resource, 'https://envelope.example/paid')
+  // The address that was asked for is the resource. A server cannot rename it.
+  assert.equal(terms.resource, 'https://request.example/post')
+  assert.equal(terms.url, 'https://request.example/post')
+  // Its own statement is kept apart, for a hook that wants to compare the two.
+  assert.equal(terms.claimedResource, 'https://envelope.example/paid')
   assert.equal(terms.amount, '1000')
   assert.equal(terms.payTo, PAYTO)
 })

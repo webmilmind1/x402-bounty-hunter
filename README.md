@@ -206,6 +206,10 @@ The hook sees the pinned terms (`payTo`, amount, resource, network, scheme).
 Refuse unless `terms.payTo` is on your own allowlist for that resource. Throw
 `PaymentRefused` and nothing is signed.
 
+`terms.resource` is the address you asked for, never what the server says it is, so a
+server cannot name a trusted address to get cleared. The server's own statement, when
+it makes one, is in `terms.claimedResource`.
+
 ```js
 import { payAndPost, PaymentRefused } from 'x402-bounty-hunter/pay'
 
