@@ -2,7 +2,13 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import test from 'node:test'
 
-import { applyBeforeSign, clearanceTerms, payAndPost, PaymentRefused } from '../pay.mjs'
+import {
+  applyBeforeSign,
+  clearanceTerms,
+  payAndPost,
+  payTarget,
+  PaymentRefused,
+} from '../pay.mjs'
 
 const KEY = '0xac0974bec39a17e36ba4a6b4d238ff944bacb478cbed5efcae784d7bf4f2ff80'
 const RESOURCE = 'https://deskcrew.example/submit'
@@ -147,4 +153,28 @@ test('the hook is wired before each signature', () => {
   assert.ok(svm.indexOf('await applyBeforeSign') < svm.indexOf('await createPaymentHeader'))
   assert.ok(evm.indexOf('await applyBeforeSign') < evm.indexOf('account.signTypedData'))
   assert.ok(avm.indexOf('await applyBeforeSign') < avm.indexOf('.signTxn('))
+})
+
+test('payTarget: a redirect that leaves the origin is refused before anything is signed', () => {
+  const asked = 'https://board.example/submit'
+  // not redirected: pay the address that was asked
+  assert.equal(payTarget(asked, { redirected: false, url: asked }), asked)
+  assert.equal(payTarget(asked, {}), asked)
+  // redirected on the same origin: pay the address that answered
+  assert.equal(
+    payTarget(asked, { redirected: true, url: 'https://board.example/v2/submit' }),
+    'https://board.example/v2/submit',
+  )
+  // redirected to another origin, another scheme or another port: refuse
+  for (const elsewhere of [
+    'https://evil.example/submit',
+    'http://board.example/submit',
+    'https://board.example:8443/submit',
+    'not a url',
+  ]) {
+    assert.throws(
+      () => payTarget(asked, { redirected: true, url: elsewhere }),
+      (err) => err instanceof PaymentRefused && err.reason === 'redirected',
+    )
+  }
 })

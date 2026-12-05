@@ -28,7 +28,7 @@
  */
 import { svm } from 'x402/shared'
 import { createPaymentHeader } from 'x402/client'
-import { PaymentRefused, readChallenge, isSolanaKey, applyBeforeSign, clearanceTerms } from './pay.mjs'
+import { PaymentRefused, readChallenge, isSolanaKey, applyBeforeSign, clearanceTerms, payTarget } from './pay.mjs'
 
 export { isSolanaKey }
 
@@ -67,6 +67,11 @@ export async function payAndPostSvm({ url, body, privateKey, maxPriceUsd, before
   if (first.status !== 402) {
     return { paid: false, status: first.status, body: firstText, tx: null, priceUsd: '0' }
   }
+
+  // The 402 must come from the origin that was asked. Everything checked below, and the
+  // beforeSign hook, is about `url`; a redirect to somewhere else would make all of it a
+  // check on the wrong server. The paid request then goes to the address that answered.
+  const target = payTarget(url, first)
 
   const { challenge, dialect } = readChallenge(first, firstText)
   if (!challenge) throw new PaymentRefused('unreadable-402', 'the 402 carried no readable terms')
@@ -118,8 +123,10 @@ export async function payAndPostSvm({ url, body, privateKey, maxPriceUsd, before
     throw new PaymentRefused('cannot-sign', `could not build the Solana payment: ${err.message}`)
   }
 
-  const paid = await fetch(url, {
+  const paid = await fetch(target, {
     method: 'POST',
+    // A signed payment is never carried across a redirect.
+    redirect: 'error',
     headers: {
       'content-type': 'application/json',
       [dialect === 'v2' ? 'PAYMENT-SIGNATURE' : 'X-PAYMENT']: header,

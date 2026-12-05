@@ -98,6 +98,35 @@ export class PaymentRefused extends Error {
 }
 
 /**
+ * Where the paid request goes, or a refusal.
+ *
+ * fetch follows redirects without saying so. If the address that was asked sends the
+ * request to ANOTHER origin, the 402 and its terms come from a server nobody chose,
+ * while every check (and the beforeSign hook) still names the address that was asked.
+ * So a redirect that leaves the origin is refused before anything is signed. A redirect
+ * that stays on the same origin (a renamed path) is followed: the paid request goes to
+ * the address that actually answered.
+ */
+export function payTarget(url, res) {
+  if (!res?.redirected) return url
+  let asked
+  let answered
+  try {
+    asked = new URL(url).origin
+    answered = new URL(res.url).origin
+  } catch {
+    throw new PaymentRefused('redirected', 'the request was redirected to an address that could not be read. Nothing was signed.')
+  }
+  if (asked !== answered) {
+    throw new PaymentRefused(
+      'redirected',
+      `asked ${asked} and was redirected to ${answered}. Nothing was signed. Request that address directly if you trust it.`,
+    )
+  }
+  return res.url
+}
+
+/**
  * Optional counterparty check. Asset, network, and the price ceiling have
  * already been pinned. A missing hook is the default: nothing extra runs.
  * Throw PaymentRefused to stop the loop. Any other throw becomes
@@ -214,6 +243,11 @@ export async function payAndPost({ url, body, privateKey, maxPriceUsd, rpcUrl = 
     return { paid: false, status: first.status, body: firstText, tx: null, priceUsd: '0' }
   }
 
+  // The 402 must come from the origin that was asked. Everything checked below, and the
+  // beforeSign hook, is about `url`; a redirect to somewhere else would make all of it a
+  // check on the wrong server. The paid request then goes to the address that answered.
+  const target = payTarget(url, first)
+
   const { challenge, dialect } = readChallenge(first, firstText)
   if (!challenge) throw new PaymentRefused('unreadable-402', 'the 402 carried no readable terms')
 
@@ -329,8 +363,10 @@ export async function payAndPost({ url, body, privateKey, maxPriceUsd, rpcUrl = 
         }
       : { x402Version: 1, scheme: pick.scheme ?? 'exact', network: pick.network, payload }
 
-  const paid = await fetch(url, {
+  const paid = await fetch(target, {
     method: 'POST',
+    // A signed payment is never carried across a redirect.
+    redirect: 'error',
     headers: {
       'content-type': 'application/json',
       [dialect === 'v2' ? 'PAYMENT-SIGNATURE' : 'X-PAYMENT']: Buffer.from(

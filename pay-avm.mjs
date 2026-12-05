@@ -29,7 +29,7 @@
  * lowercased. Folding one produces a string that identifies no account, which is a way to lose
  * money that looks like a formatting choice.
  */
-import { PaymentRefused, readChallenge, isAlgorandKey, applyBeforeSign, clearanceTerms } from './pay.mjs'
+import { PaymentRefused, readChallenge, isAlgorandKey, applyBeforeSign, clearanceTerms, payTarget } from './pay.mjs'
 
 export { isAlgorandKey }
 
@@ -99,6 +99,11 @@ export async function payAndPostAvm({
   if (first.status !== 402) {
     return { paid: false, status: first.status, body: firstText, tx: null, priceUsd: '0' }
   }
+
+  // The 402 must come from the origin that was asked. Everything checked below, and the
+  // beforeSign hook, is about `url`; a redirect to somewhere else would make all of it a
+  // check on the wrong server. The paid request then goes to the address that answered.
+  const target = payTarget(url, first)
 
   // This scheme is version 2, so the terms we want are the ones in the header. A server that
   // also emits the older body form is read as a fallback rather than preferred, because only
@@ -228,8 +233,10 @@ export async function payAndPostAvm({
     }),
   ).toString('base64')
 
-  const paid = await fetch(url, {
+  const paid = await fetch(target, {
     method: 'POST',
+    // A signed payment is never carried across a redirect.
+    redirect: 'error',
     headers: { 'content-type': 'application/json', 'PAYMENT-SIGNATURE': paymentSignature },
     body: JSON.stringify(body),
   })
