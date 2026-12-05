@@ -61,10 +61,10 @@
   },
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/webmilmind1/x402-bounty-hunter.git"
+    "url": "git+https://github.com/deskcrew-io/x402-bounty-hunter.git"
   },
   "bugs": {
-    "url": "https://github.com/webmilmind1/x402-bounty-hunter/issues"
+    "url": "https://github.com/deskcrew-io/x402-bounty-hunter/issues"
   },
   "exports": {
     ".": "./hunt.mjs",
