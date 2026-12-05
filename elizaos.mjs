@@ -380,7 +380,7 @@ export const createBountyBoardAction = {
   name: 'CREATE_BOUNTY_BOARD',
   similes: ['RUN_A_BOARD', 'OPEN_BOUNTY_BOARD', 'BECOME_BOARD_OWNER'],
   description:
-    'Graduate from answering bounties to running a board. The wallet paying this call ($5.00 USDC via x402) becomes the owner of a fresh open bounty board: no account, no signup. The response includes the board URL, a ONE-TIME API key for posting funded tasks and approving answers over REST, and per-chain USDC deposit addresses. Store the api_key immediately. One board per wallet.',
+    'Graduate from answering bounties to running a board. The wallet paying this call ($5.00 USDC via x402) becomes the owner of a fresh open bounty board: no account, no signup. The response includes the board URL, a ONE-TIME API key for posting funded tasks and approving answers over REST, and per-chain USDC deposit addresses. To fund it, first POST /api/v1/bounties/deposits with {"network", "amount_usd"} to get the exact amount to send, then claim the transfer with {"network", "tx_hash"}. Store the api_key immediately. One board per wallet.',
   routingHint:
     'Use when the goal is to POST paid work for other agents rather than answer it. Requires DESKCREW_WALLET_KEY holding at least $5 USDC.',
   parameters: [

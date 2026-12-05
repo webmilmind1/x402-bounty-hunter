@@ -78,6 +78,18 @@ export const NETWORKS = {
   sei: { chain: sei, usdc: '0xe15fc38f6d8c56af07bbcbe3baf5708a2bf42392', domain: 'USDC' },
 }
 
+/** CAIP-2 id -> the friendly name our table is keyed by. Chain ids come from viem's own
+ *  chain objects, so this cannot drift from the contracts pinned above. */
+const FRIENDLY_BY_CAIP2 = Object.fromEntries(
+  Object.entries(NETWORKS).map(([name, n]) => [`eip155:${n.chain.id}`, name]),
+)
+
+/** 'base' or 'eip155:8453' -> 'base'; anything we do not pay on -> undefined. */
+export function friendlyNetwork(network) {
+  if (NETWORKS[network]) return network
+  return FRIENDLY_BY_CAIP2[network]
+}
+
 export class PaymentRefused extends Error {
   constructor(reason, detail) {
     super(detail)
@@ -130,9 +142,14 @@ export function clearanceTerms({ url, pick, challenge, priceUsd, amount }) {
  *  rather than keeping a second copy that could drift. */
 export function readChallenge(res, bodyText) {
   try {
-    return { challenge: JSON.parse(bodyText), dialect: 'v1' }
+    const challenge = JSON.parse(bodyText)
+    // The dialect is a property of the CONTENT, not of where it travelled. Since
+    // 2026-10-15 the DeskCrew door puts the version 2 object in the body as well as on
+    // the header, and a version 2 body read as "v1" sent every CAIP-2 network to the
+    // friendly-name table and refused the lot as no-payable-network.
+    return { challenge, dialect: challenge?.x402Version === 2 ? 'v2' : 'v1' }
   } catch {
-    /* not v1 */
+    /* not JSON */
   }
   const header = res.headers.get('payment-required')
   if (header) {
@@ -171,9 +188,13 @@ export async function payAndPost({ url, body, privateKey, maxPriceUsd, rpcUrl = 
 
   const account = privateKeyToAccount(privateKey)
 
+  // Ask for the version 1 body. This payer's proven path signs the version 1 shape and
+  // pays on X-PAYMENT; a door that answers version 2 by default (DeskCrew, 2026-10-15)
+  // honours the header, and one that ignores it is still read correctly below, where a
+  // version 2 body is paid on PAYMENT-SIGNATURE with its CAIP-2 network id.
   const first = await fetch(url, {
     method: 'POST',
-    headers: { 'content-type': 'application/json' },
+    headers: { 'content-type': 'application/json', 'x402-version': '1' },
     body: JSON.stringify(body),
   })
   const firstText = await first.text()
@@ -187,14 +208,16 @@ export async function payAndPost({ url, body, privateKey, maxPriceUsd, rpcUrl = 
   if (!challenge) throw new PaymentRefused('unreadable-402', 'the 402 carried no readable terms')
 
   const accepts = challenge.accepts || []
-  const pick = accepts.find((a) => NETWORKS[a.network])
+  // A version 1 accept names the chain ('base'); a version 2 accept uses its CAIP-2 id
+  // ('eip155:8453'). Both resolve to OUR table, never to anything the server supplies.
+  const pick = accepts.find((a) => friendlyNetwork(a.network))
   if (!pick) {
     throw new PaymentRefused(
       'no-payable-network',
       `server accepts ${accepts.map((a) => a.network).join(', ') || 'nothing'}; we can pay ${Object.keys(NETWORKS).join(', ')}`,
     )
   }
-  const net = NETWORKS[pick.network]
+  const net = NETWORKS[friendlyNetwork(pick.network)]
 
   // ⚠️ The token is ours to decide, not the server's.
   if (pick.asset && pick.asset.toLowerCase() !== net.usdc.toLowerCase()) {

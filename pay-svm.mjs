@@ -52,9 +52,13 @@ export async function solanaAddressOf(privateKey) {
  * { paid, status, body, tx, priceUsd }.
  */
 export async function payAndPostSvm({ url, body, privateKey, maxPriceUsd, beforeSign }) {
+  // This payer signs the version 1 shape (friendly network name, X-PAYMENT), and a
+  // Solana accept appears ONLY in the version 1 body, so ask for that body outright. A
+  // server that answers version 2 by default (DeskCrew does since 2026-10-15) honours
+  // this header; one that ignores it still gets read by readChallenge.
   const first = await fetch(url, {
     method: 'POST',
-    headers: { 'content-type': 'application/json' },
+    headers: { 'content-type': 'application/json', 'x402-version': '1' },
     body: JSON.stringify(body),
   })
   const firstText = await first.text()
